@@ -28,15 +28,24 @@ class ChatTests(unittest.TestCase):
         self.assertEqual(len(messages), 2)
         self.assertNotIn("cats", messages[0]["content"])
 
+    @patch("main.PROVIDER", "local")
     @patch("main.complete", side_effect=["Hello", "The user is Sam."])
     def test_memory(self, complete):
         result = client.post("/api/chat", json={"message": "My name is Sam."})
         self.assertEqual(result.json(), {"reply": "Hello", "memory": "The user is Sam."})
 
+    @patch("main.PROVIDER", "local")
     @patch("main.complete", side_effect=["Hello", HTTPException(502)])
     def test_optional_memory_failure(self, complete):
         result = client.post("/api/chat", json={"message": "My name is Sam."})
         self.assertEqual(result.json(), {"reply": "Hello", "memory": None})
+
+    @patch("main.PROVIDER", "openrouter")
+    @patch("main.complete", return_value="Hello")
+    def test_openrouter_uses_one_completion(self, complete):
+        result = client.post("/api/chat", json={"message": "My name is Sam."})
+        self.assertEqual(result.json(), {"reply": "Hello", "memory": None})
+        complete.assert_called_once()
 
     @patch("main.PROVIDER", "hf")
     @patch.dict("os.environ", HF_TOKEN="sample")
