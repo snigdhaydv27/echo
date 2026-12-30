@@ -10,6 +10,28 @@ client = TestClient(main.app)
 
 
 class ChatTests(unittest.TestCase):
+    def setUp(self):
+        main.recent_requests.clear()
+
+    @patch("main.PROVIDER", "openrouter")
+    @patch.dict("os.environ", OPENROUTER_API_KEY="sample")
+    @patch("main.complete", return_value="OK")
+    def test_shared_limit(self, complete):
+        for _ in range(5):
+            self.assertEqual(client.post("/api/chat", json={"message": "Hi"}).status_code, 200)
+        self.assertEqual(client.post("/api/chat", json={"message": "Hi"}).status_code, 429)
+        self.assertEqual(complete.call_count, 5)
+        with patch("main.time.monotonic", return_value=main.time.monotonic() + 61):
+            main.limit_shared_chat("testclient")
+
+    @patch("main.PROVIDER", "openrouter")
+    @patch.dict("os.environ", OPENROUTER_API_KEY="sample")
+    @patch("main.free_models", return_value={})
+    def test_catalog_does_not_expose_secret(self, models):
+        response = client.get("/api/models")
+        self.assertTrue(response.json()["configured"])
+        self.assertNotIn("sample", response.text)
+
     def test_health_and_validation(self):
         self.assertEqual(client.get("/health").json()["status"], "alive")
         for message in [" ", "x" * 4001]:

@@ -13,24 +13,17 @@ export const initialCatalog: Catalog = {
 export async function loadCatalog(signal: AbortSignal): Promise<Catalog> {
   if (api) {
     try {
-      const response = await fetch(api + "/api/models", { signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]) });
+      const response = await fetch(api + "/api/models", { signal: AbortSignal.any([signal, AbortSignal.timeout(90000)]) });
       if (response.ok) return await response.json();
     } catch {
       signal.throwIfAborted();
     }
   }
-  const response = await fetch("https://openrouter.ai/api/v1/models", { signal });
-  const { data } = await response.json();
-  const models = { ...initialCatalog.models };
-  for (const item of data) {
-    if (item.id.endsWith(":free") && item.architecture?.output_modalities?.includes("text")
-      && item.pricing.prompt === "0" && item.pricing.completion === "0") models[item.id] = item.name;
-  }
-  return { models, configured: false, provider: "openrouter" };
+  return { models: {}, configured: false, provider: "openrouter" };
 }
 
 export async function ask(
-  user: string, previous: ChatMessage[], memories: string[], model: string, key: string,
+  user: string, previous: ChatMessage[], memories: string[], model: string,
   report: (status: string) => void, signal: AbortSignal,
 ) {
   const history = previous.filter(m => m.ai && m.user.trim()).slice(-4)
@@ -47,18 +40,15 @@ export async function ask(
     return { reply: await generate(messages, report, signal) };
   }
 
-  const direct = key && model !== "server";
-  if (direct && model !== "openrouter/free" && !model.endsWith(":free")) throw Error("Choose a free model.");
-  const response = await fetch(direct ? "https://openrouter.ai/api/v1/chat/completions" : api + "/api/chat", {
+  const response = await fetch(api + "/api/chat", {
     method: "POST", signal,
-    headers: { "Content-Type": "application/json", ...(direct ? { Authorization: "Bearer " + key } : {}) },
-    body: JSON.stringify(direct ? { model, messages, max_tokens: 1024 } : { message: user, memories, history, model }),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message: user, memories, history, model }),
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    if (response.status === 429) throw Error("Free model rate limit reached. Try another model or retry later.");
-    if (response.status === 401) throw Error("Check your OpenRouter key in Settings.");
+    if (response.status === 429) throw Error("Shared limit reached. Select SmolLM2 · Browser and retry, or wait a little.");
     throw Error(typeof data.detail === "string" ? data.detail : "Model unavailable. Try another model.");
   }
-  return direct ? { reply: data.choices?.[0]?.message?.content } : data;
+  return data;
 }

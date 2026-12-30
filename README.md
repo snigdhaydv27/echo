@@ -7,17 +7,21 @@ Echo is a personal chat app inspired by [Talaash](https://github.com/imrofayel/T
 ## Free chat options
 
 - **SmolLM2 · Browser** runs locally on the visitor’s device with Transformers.js. First use fetches approximately 390 MB of weights plus the runtime. Browser caching, available memory, CPU speed and network reliability affect startup. It is a small model best suited to simple prompts. Stopping a request discards its answer, but an in-progress browser computation may continue.
-- **OpenRouter** offers automatic free routing and a changing catalog of free text models. Add an optional personal key in Settings. It stays in tab memory and is sent directly to OpenRouter. Reloading clears it. Selected prompts, recent history and saved facts are sent to the provider. Rate limits and model availability vary.
+- **OpenRouter** is the default when the shared server key is configured. Visitors never enter a key. The server allows only OpenRouter Free Auto or text models with a free suffix and zero prompt and completion prices. Prompts, recent history and saved facts go through Render to the provider. If the shared quota runs out, select SmolLM2 and retry. Browser inference stays available when the key is absent.
 - **Qwen · Local** uses a separate Python runtime and a larger model on your own computer. Installation is below.
+
+## Voice
+
+Use the microphone to dictate into the composer. Review or edit the transcript before sending. Use the speaker under a reply to read it aloud or stop playback. Settings remembers the reading voice, speed, pitch and dictation language in the browser. Available voices and recognition support vary by device. Browser speech services may process audio or text remotely. Echo does not upload audio to Render or OpenRouter.
 
 ## Manual deployment
 
 Echo runs on [Vercel Hobby](https://echo-chat-snigdha.vercel.app) and [Render Free](https://echo-backend-6n38.onrender.com/health). GitHub Actions runs tests and builds on push. It does not deploy.
 
-1. Push the release to the main branch on GitHub. Open the echo-backend web service in My Workspace on Render. Leave Auto-Deploy off and choose **Manual Deploy → Deploy latest commit**. Verify the deployed commit and check [/health](https://echo-backend-6n38.onrender.com/health) and [/api/models](https://echo-backend-6n38.onrender.com/api/models). Free services can sleep when idle. The frontend falls back to the public model catalog.
+1. Push the release to the main branch on GitHub. Open the echo-backend web service in My Workspace on Render. Leave Auto-Deploy off and choose **Manual Deploy → Deploy latest commit**. Verify the deployed commit and check [/health](https://echo-backend-6n38.onrender.com/health) and [/api/models](https://echo-backend-6n38.onrender.com/api/models). Free services can sleep when idle. Browser chat is available while the server wakes up.
 2. Render uses Python with root directory `backend`, build command `pip install -r requirements.txt` and start command `uvicorn main:app --host 0.0.0.0 --port $PORT`. Set ECHO_PROVIDER to openrouter and CORS_ORIGINS to https://echo-chat-snigdha.vercel.app.
 3. The Vercel project echo-chat-snigdha uses Next.js with NEXT_PUBLIC_API_URL set to https://echo-backend-6n38.onrender.com. For new frontend code, deploy the frontend directory to that project. From a linked frontend directory run `vercel --prod`. A dashboard redeploy reuses the source from the selected deployment.
-4. Leave OPENROUTER_API_KEY unset on public servers. In that configuration Render serves the catalog and browser inference runs on the visitor's device. Personal OpenRouter requests go directly to the provider. The optional /api/chat endpoint needs a configured server model. Add authentication and rate limits before sharing a server key. Keep secrets in backend/.env or Render environment variables, never in frontend variables.
+4. Set OPENROUTER_API_KEY only in Render's environment or backend/.env. Use ECHO_PROVIDER=openrouter to override the local Qwen default. Keep the API key out of the frontend and Git. The shared allowance is limited to five requests per client address and twenty total per rolling minute on one server process. These in-memory counters reset on restart. The public endpoint does not require login, so visitors can exhaust the shared provider quota.
 
 ## Fresh installation
 

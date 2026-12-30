@@ -1,3 +1,4 @@
+import { savedVoice, VoiceSettings } from "./Voice";
 import { useEffect, useRef, useState } from "react";
 import { v4 as uuid } from "uuid";
 import Sidebar from "./Sidebar";
@@ -5,7 +6,7 @@ import ChatArea from "./ChatArea";
 import type { ChatSession } from "../types";
 
 import { loadCatalog, ask, initialCatalog } from "./inference";
-import { Download, Menu, Moon, Sun, Trash2, KeyRound, X } from "lucide-react";
+import { Download, Menu, Moon, Sun, Trash2, Settings, X } from "lucide-react";
 function newChat(): ChatSession {
   return { id: uuid(), title: "New Chat", messages: [], updatedAt: Date.now() };
 }
@@ -68,7 +69,8 @@ export default function Workspace() {
 
   const [catalog, setCatalog] = useState(initialCatalog);
   const [model, setModel] = useState(initialCatalog.provider === "local" ? "server" : "browser");
-  const [secret, setSecret] = useState("");
+  const [voice, setVoice] = useState(savedVoice);
+  const chosen = useRef(false);
   const [dark, setDark] = useState(() => {
     try { return localStorage.getItem("echo_theme") === "dark"; } catch { return false; }
   });
@@ -81,8 +83,8 @@ export default function Workspace() {
     loadCatalog(abort.signal).then(data => {
       if (!data?.models || abort.signal.aborted) return;
       setCatalog(data);
-      if (data.provider === "openrouter") {
-        setModel(old => old === "server" ? (data.configured ? "openrouter/free" : "browser") : old);
+      if (!chosen.current) {
+        setModel(data.provider === "openrouter" ? (data.configured ? "openrouter/free" : "browser") : "server");
       }
     }).catch(() => {});
     return () => abort.abort();
@@ -104,10 +106,6 @@ export default function Workspace() {
 
   async function send(user: string, retry = false) {
     if (pending || !user.trim()) return;
-    if (model !== "server" && model !== "browser" && !secret && !(catalog.configured && catalog.provider === "openrouter")) {
-      openSettings();
-      return;
-    }
     const previous = retry ? current.messages.slice(0, -1) : current.messages;
     const title = previous.length ? current.title : user.slice(0, 40);
     const updated = { ...current, title, updatedAt: Date.now(), messages: [...previous, { user, ai: "" }] };
@@ -121,7 +119,7 @@ export default function Workspace() {
     let error = "Echo returned no text. Try a different model.";
     try {
       const data = await Promise.race([
-        ask(user, previous, facts, model, secret, s => {
+        ask(user, previous, facts, model, s => {
           if (!request.signal.aborted) setStatus(s);
         }, request.signal),
         new Promise<never>((_, reject) => request.signal.addEventListener("abort", () => reject(Error("Stopped")))),
@@ -143,7 +141,6 @@ export default function Workspace() {
     }
   }
 
-  const needsKey = model !== "browser" && model !== "server" && !secret && !(catalog.provider === "openrouter" && catalog.configured);
   return (
     <div className={"shell " + (dark ? "night" : "")}>
       {menu && <button aria-label="Close menu" className="fixed inset-0 z-10 bg-black/30 md:hidden" onClick={() => setMenu(false)} />}
@@ -159,7 +156,7 @@ export default function Workspace() {
             <button aria-label="Export Markdown" title="Export Markdown" onClick={exportChat}><Download size={18}/></button>
             <button disabled={pending === id} aria-label="Clear chat" title="Clear chat" onClick={clear}><Trash2 size={18}/></button>
           </>}
-          <button aria-label="API settings" title="API settings" onClick={openSettings}><KeyRound size={18}/></button>
+          <button aria-label="Voice settings" title="Voice settings" onClick={openSettings}><Settings size={18}/></button>
           <button aria-label="Toggle theme" title="Toggle theme" onClick={() => {
             setDark(!dark);
             try { localStorage.setItem("echo_theme", dark ? "light" : "dark"); } catch {}
@@ -167,27 +164,14 @@ export default function Workspace() {
         </header>
         {unsaved && <p role="alert">Browser storage unavailable. Changes may be lost on reload.</p>}
         <ChatArea key={id} messages={current.messages} busy={!!pending} loading={pending === id} send={send}
-          status={status} stop={() => controller.current?.abort()} model={model} setModel={setModel}
-          catalog={catalog} needsKey={needsKey} settings={openSettings} />
+          status={status} stop={() => controller.current?.abort()} model={model} setModel={next => { chosen.current = true; setModel(next); }}
+          catalog={catalog} voice={voice} />
       </main>
       <dialog ref={settings}>
         <div className="flex items-center justify-between"><h2>Settings</h2>
           <button aria-label="Close settings" onClick={() => settings.current?.close()}><X size={20}/></button>
         </div>
-        <form onSubmit={e => {
-          e.preventDefault();
-          const value = String(new FormData(e.currentTarget).get("key") || "").trim();
-          setSecret(value);
-          if (value && (model === "server" || model === "browser")) setModel("openrouter/free");
-          if (!value && model !== "server" && !catalog.configured) setModel("browser");
-          settings.current?.close();
-        }}>
-          <label>OpenRouter API key
-            <input type="password" name="key" autoComplete="off" placeholder="sk-or-…" defaultValue={secret}/>
-          </label>
-          <p className="hint">Optional. Your key stays in this tab and goes directly to OpenRouter with the conversation and saved facts. Only free models are available. <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noreferrer">Get a key</a></p>
-          <button className="primary">Save settings</button>
-        </form>
+        <VoiceSettings options={voice} change={setVoice} />
         <p className="hint">Chats and facts stay in this browser profile. Start a message with “Remember that” to save a fact across chats.</p>
         {!!facts.length && <button disabled={!!pending} className="row" onClick={() => {
           if (confirm("Forget all saved facts? Chat transcripts will remain.")) setFacts([]);
