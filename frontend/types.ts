@@ -1,6 +1,7 @@
 export interface ChatMessage {
   user: string;
   ai: string;
+  error?: string;
 }
 
 export interface ChatSession {

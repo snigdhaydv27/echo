@@ -1,0 +1,66 @@
+import unittest
+from unittest.mock import patch
+
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+
+import main
+
+client = TestClient(main.app)
+
+
+class ChatTests(unittest.TestCase):
+    def test_health_and_validation(self):
+        self.assertEqual(client.get("/health").json()["status"], "alive")
+        for message in [" ", "x" * 4001]:
+            self.assertEqual(client.post("/api/chat", json={"message": message}).status_code, 422)
+
+    @patch("main.complete", return_value="OK")
+    def test_history_is_scoped_to_request(self, complete):
+        data = {"message": "Continue", "memories": ["Likes cats"],
+                "history": [{"user": "Tell a story", "ai": "Once upon a time"}]}
+        client.post("/api/chat", json=data)
+        messages = complete.call_args.args[0]
+        self.assertIn("Likes cats", messages[0]["content"])
+        self.assertEqual([m["content"] for m in messages[1:]], ["Tell a story", "Once upon a time", "Continue"])
+        client.post("/api/chat", json={"message": "Hi"})
+        messages = complete.call_args.args[0]
+        self.assertEqual(len(messages), 2)
+        self.assertNotIn("cats", messages[0]["content"])
+
+    @patch("main.complete", side_effect=["Hello", "The user is Sam."])
+    def test_memory(self, complete):
+        result = client.post("/api/chat", json={"message": "My name is Sam."})
+        self.assertEqual(result.json(), {"reply": "Hello", "memory": "The user is Sam."})
+
+    @patch("main.complete", side_effect=["Hello", HTTPException(502)])
+    def test_optional_memory_failure(self, complete):
+        result = client.post("/api/chat", json={"message": "My name is Sam."})
+        self.assertEqual(result.json(), {"reply": "Hello", "memory": None})
+
+    @patch("main.PROVIDER", "hf")
+    @patch.dict("os.environ", HF_TOKEN="sample")
+    @patch("main.requests.post")
+    def test_bad_credentials(self, post):
+        post.return_value.status_code = 401
+        result = client.post("/api/chat", json={"message": "hello"})
+        self.assertEqual(result.status_code, 503)
+        self.assertNotIn("sample", result.text)
+
+
+    @patch("main.PROVIDER", "openrouter")
+    @patch.dict("os.environ", OPENROUTER_API_KEY="sample")
+    @patch("main.free_models", return_value={"demo:free": "Demo"})
+    @patch("main.requests.post")
+    def test_free_models_only(self, post, models):
+        result = client.post("/api/chat", json={"message": "Hi", "model": "paid"})
+        self.assertEqual(result.status_code, 400)
+        post.assert_not_called()
+        post.return_value.json.return_value = {"choices": [{"message": {"content": "Hello"}}]}
+        result = client.post("/api/chat", json={"message": "Hi", "model": "demo:free"})
+        self.assertEqual(result.json()["reply"], "Hello")
+        self.assertEqual(post.call_args.kwargs["json"]["model"], "demo:free")
+
+
+if __name__ == "__main__":
+    unittest.main()

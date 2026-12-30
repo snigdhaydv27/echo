@@ -1,45 +1,37 @@
-import { Plus, MessageSquare, Sparkles } from "lucide-react";
-import { ChatSession } from "../types";
+import { MessageCircle, Plus, Search, Settings, X, AudioLines } from "lucide-react";
+import { useState } from "react";
+import type { ChatSession } from "../types";
 
-interface SidebarProps {
+interface Props {
   chats: ChatSession[];
   currentChatId: string;
   onSelectChat: (id: string) => void;
   onNewChat: () => void;
+  settings: () => void;
+  close: () => void;
 }
 
-export default function Sidebar({ chats, currentChatId, onSelectChat, onNewChat }: SidebarProps) {
+export default function Sidebar({ chats, currentChatId, onSelectChat, onNewChat, settings, close }: Props) {
+  const [query, search] = useState("");
+  const visible = chats.filter(c => c.messages.length && [c.title, ...c.messages.flatMap(m => [m.user, m.ai])]
+    .some(text => text.toLowerCase().includes(query.toLowerCase())));
   return (
-    <div className="w-64 bg-gray-900 text-gray-100 flex flex-col h-full border-r border-gray-800">
-      <div className="p-4">
-        <div className="flex items-center gap-2 mb-6 px-2">
-          <Sparkles className="w-5 h-5 text-blue-400" />
-          <h1 className="text-lg font-semibold tracking-wide">Echo</h1>
-        </div>
-        <button
-          onClick={onNewChat}
-          className="w-full flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-lg transition-colors font-medium text-sm"
-        >
-          <Plus className="w-4 h-4" />
-          New Chat
-        </button>
+    <div className="rail">
+      <div className="flex items-center justify-between">
+        <div className="brand"><AudioLines size={28} />Echo</div>
+        <button className="md:hidden" aria-label="Close chats" onClick={close}><X /></button>
       </div>
-
-      <div className="flex-1 overflow-y-auto px-3 space-y-1">
-        <p className="px-3 text-xs font-semibold text-gray-500 mb-2 uppercase tracking-wider">Recent</p>
-        {chats.map((chat) => (
-          <button
-            key={chat.id}
-            onClick={() => onSelectChat(chat.id)}
-            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-left truncate transition-colors ${
-              currentChatId === chat.id ? "bg-gray-800 text-white" : "text-gray-400 hover:bg-gray-800/50 hover:text-gray-200"
-            }`}
-          >
-            <MessageSquare className="w-4 h-4 flex-shrink-0" />
-            <span className="truncate">{chat.title}</span>
-          </button>
-        ))}
+      <button className="primary" onClick={onNewChat}><Plus size={18}/>New chat</button>
+      <label className="search"><Search size={16}/><input placeholder="Search chats" value={query} onChange={e => search(e.target.value)} /></label>
+      <div className="label">Recent</div>
+      <div className="flex-1 overflow-y-auto">
+        {visible.map(chat => <button key={chat.id} onClick={() => onSelectChat(chat.id)}
+          className={"row " + (currentChatId === chat.id ? "active" : "")}>
+          <MessageCircle size={15} className="shrink-0"/><span className="truncate">{chat.title}</span>
+        </button>)}
+        {!visible.length && <p className="hint">{query ? "No matching chats" : "Your chats will appear here"}</p>}
       </div>
+      <button className="row" onClick={settings}><Settings size={17}/>Settings</button>
     </div>
   );
 }
