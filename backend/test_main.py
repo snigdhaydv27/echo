@@ -10,6 +10,30 @@ client = TestClient(main.app)
 
 
 class ChatTests(unittest.TestCase):
+    @patch("main.complete")
+    def test_introduction(self, complete):
+        for message in ["Who are you?", "Who developed you?", "What's your name?", "Introduce yourself"]:
+            result = client.post("/api/chat", json={"message": message})
+            self.assertEqual(result.json()["reply"], "I am Echo developed by Snigdha.")
+        complete.assert_not_called()
+
+    @patch("main.PROVIDER", "openrouter")
+    @patch.dict("os.environ", OPENROUTER_API_KEY="sample")
+    @patch("main.requests.get")
+    @patch("main.requests.post")
+    def test_auto_uses_reviewed_free_models(self, post, get):
+        main.free_models.cache_clear()
+        self.addCleanup(main.free_models.cache_clear)
+        get.return_value.json.return_value = {"data": [
+            {"id": name, "name": name, "architecture": {"output_modalities": ["text"]},
+             "pricing": {"prompt": "0", "completion": "0"}}
+            for name in ["other/demo:free", "google/demo:free", "google/paid"]
+        ]}
+        post.return_value.json.return_value = {"choices": [{"message": {"content": "OK"}}]}
+        self.assertEqual(client.post("/api/chat", json={"message": "Hi"}).status_code, 200)
+        self.assertEqual(post.call_args.kwargs["json"]["models"], ["google/demo:free"])
+        self.assertNotIn("other/demo:free", main.catalog()["models"])
+
     def setUp(self):
         main.recent_requests.clear()
 

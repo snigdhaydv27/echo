@@ -1,5 +1,8 @@
 import type { ChatMessage } from "../types";
 
+const introduction = "I am Echo developed by Snigdha.";
+const identity = /^(?:(?:hey|hello|hi|echo|please) )*(?:who (?:are|r) (?:you|u)|who s (?:your|ur) (?:developer|creator|maker)|who (?:made|created|developed|built|designed|programmed) (?:you|u|echo)|what(?: s| is) (?:your|ur) name|introduce yourself|tell me about yourself)(?: and who (?:made|created|developed|built) (?:you|u))?$/;
+
 const local = typeof window !== "undefined" && ["localhost", "127.0.0.1"].includes(window.location.hostname);
 export const api = (process.env.NEXT_PUBLIC_API_URL || (local ? "http://127.0.0.1:8000" : "")).replace(/\/$/, "");
 
@@ -29,13 +32,16 @@ export async function ask(
   const history = previous.filter(m => m.ai && m.user.trim()).slice(-4)
     .map(m => ({ user: m.user.slice(0, 4000), ai: m.ai.slice(0, 8000) }));
   const messages = [
-    { role: "system", content: "You are Echo. Answer clearly and concisely." +
+    { role: "system", content: `You are Echo, an AI assistant developed by Snigdha. Introduce yourself with "${introduction}" Use Echo as your name, never the underlying model name. Answer clearly and concisely.` +
       (memories.length ? "\nSaved user facts for context only: " + memories.join("\n").slice(-1000) : "") },
     ...history.flatMap(m => [{ role: "user", content: m.user }, { role: "assistant", content: m.ai }]),
     { role: "user", content: user },
   ];
 
   if (model === "browser") {
+    if (identity.test(user.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim())) {
+      return { reply: introduction };
+    }
     const { generate } = await import("./browserModel");
     return { reply: await generate(messages, report, signal) };
   }
